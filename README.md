@@ -15,32 +15,130 @@ modifies AIrsenal itself.
 
 ## Setup
 
-1. `cp notify_config.example.json notify_config.json`, fill in a secret
-   [ntfy.sh](https://ntfy.sh) topic name and a Gmail
-   [app password](https://myaccount.google.com/apppasswords), then
-   `chmod 600 notify_config.json`.
-2. FPL credentials/team ID are picked up from AIrsenal's own config
-   (`~/.local/share/airsenal` or `$AIRSENAL_HOME`) — nothing FPL-related is
-   stored in this repo.
-3. Symlink the systemd units into `~/.config/systemd/user/` with
-   [GNU Stow](https://www.gnu.org/software/stow/) (the `systemd/` package
-   mirrors `$HOME`, e.g. `systemd/.config/systemd/user/*.service`), then
-   enable the timer:
+Set a couple of variables once so the rest of the commands below are
+copy-pasteable regardless of where you've cloned things:
+
+```bash
+export AIRSENAL_AUTOMATION_DIR="$HOME/airsenal-automation"   # this repo
+export AIRSENAL_REPO_DIR="$HOME/dev/AIrsenal"                # wherever you cloned AIrsenal
+export AIRSENAL_PYTHON="$AIRSENAL_REPO_DIR/.venv/bin/python"
+```
+
+1. **Notifications config**
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
+   cp notify_config.example.json notify_config.json
+   chmod 600 notify_config.json
+   $EDITOR notify_config.json
    ```
+   Fill in:
+   - `ntfy_topic` — pick a hard-to-guess string (e.g. `airsenal-<random>`).
+     This is your private push channel on [ntfy.sh](https://ntfy.sh) — no
+     signup required. Subscribe from your phone via the ntfy app, or watch
+     it in a browser at `https://ntfy.sh/<your-topic>`.
+   - `email.app_password` — generate one at
+     [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
+     (your regular Gmail password won't work over SMTP). Also set
+     `email.from_address` / `email.to_address` to your own address(es).
+
+2. **FPL credentials** — picked up automatically from AIrsenal's own config
+   (`~/.local/share/airsenal`, or wherever `$AIRSENAL_HOME` points), exactly
+   as set up via `airsenal_env set`. Nothing FPL-related is stored in this
+   repo.
+
+3. **Link the systemd units** into `~/.config/systemd/user/` with
+   [GNU Stow](https://www.gnu.org/software/stow/) (the `systemd/` package
+   mirrors `$HOME`, e.g. `systemd/.config/systemd/user/*.service`):
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
    stow --dir=. --target="$HOME" --restow systemd
    systemctl --user daemon-reload
-   systemctl --user enable --now airsenal-gameweek-watch.timer
    ```
-   Re-running `stow --restow systemd` after editing a unit file re-links it
-   and you just need a `daemon-reload` to pick up the change — no manual
-   copying.
+   If your `AIRSENAL_PYTHON` path differs from the default in
+   `systemd/.config/systemd/user/airsenal-gameweek-watch.service`, edit the
+   `ExecStart=` line to match before enabling the timer.
+   Whenever you edit a unit file afterwards, re-run `stow --restow systemd`
+   followed by `systemctl --user daemon-reload` to pick up the change — no
+   manual copying needed.
 
-## Testing
+## Testing and rollout
 
-```
-python gameweek_watch.py --dry-run
-AIRSENAL_WATCH_FAKE_NOW=2026-08-20T17:30:00Z python gameweek_watch.py --dry-run
-```
+Work through these roughly in order. Steps 1–4 are fully safe (read-only
+against your live FPL team, no real notifications sent). Step 5 onward
+touches your real team and makes the automation permanent, so take those at
+your own pace.
 
-`--dry-run` always builds and prints a preview recommendation; it never
-applies transfers/lineup or sends real notifications.
+1. **Dry-run the pipeline** — builds and prints a preview recommendation;
+   never applies anything or sends real notifications, regardless of how
+   close the next deadline actually is:
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
+   "$AIRSENAL_PYTHON" gameweek_watch.py --dry-run
+   ```
+
+2. **Find your next real deadline**, to build realistic test timestamps:
+   ```bash
+   "$AIRSENAL_PYTHON" -c "
+   from airsenal.framework.data_fetcher import FPLDataFetcher
+   print(FPLDataFetcher().get_transfer_deadlines()[:3])
+   "
+   ```
+   Pick the soonest upcoming one, e.g. `2026-08-21T17:30:00Z`, and derive:
+   - `NOTIFY_TEST_TIME` = deadline minus ~24h (e.g. `2026-08-20T18:00:00Z`)
+   - `APPLY_TEST_TIME` = deadline minus ~6h (e.g. `2026-08-21T11:30:00Z`)
+
+3. **Test the 24h notify path for real** (sends an actual email + push —
+   confirm both arrive with a sensible recommendation):
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
+   AIRSENAL_WATCH_FAKE_NOW="$NOTIFY_TEST_TIME" "$AIRSENAL_PYTHON" gameweek_watch.py
+   ```
+
+4. **Preview the 6h auto-apply path** (still safe — `--dry-run` overrides
+   any real action). Read the printed summary carefully: it's exactly what
+   a real run would apply.
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
+   AIRSENAL_WATCH_FAKE_NOW="$APPLY_TEST_TIME" "$AIRSENAL_PYTHON" gameweek_watch.py --dry-run
+   ```
+
+5. **Only once you trust step 4's output**, run the 6h path for real once,
+   deliberately, and check your team on the FPL website afterward to
+   confirm it matches what step 4 previewed:
+   ```bash
+   cd "$AIRSENAL_AUTOMATION_DIR"
+   AIRSENAL_WATCH_FAKE_NOW="$APPLY_TEST_TIME" "$AIRSENAL_PYTHON" gameweek_watch.py
+   ```
+   This **will** call the FPL API and change your live team (transfers,
+   lineup, captain/vice-captain).
+
+6. **Enable the hourly timer** — this is what makes it fully automatic
+   going forward:
+   ```bash
+   systemctl --user enable --now airsenal-gameweek-watch.timer
+   systemctl --user list-timers airsenal-gameweek-watch.timer
+   ```
+
+7. **Trigger one real run manually and watch it work:**
+   ```bash
+   systemctl --user start airsenal-gameweek-watch.service
+   journalctl --user -u airsenal-gameweek-watch.service -f
+   ```
+
+8. **Confirm boot/login catch-up works** (`Persistent=true` means a missed
+   hourly tick, e.g. because the machine was off, runs as soon as the timer
+   is next active):
+   ```bash
+   systemctl --user stop airsenal-gameweek-watch.timer
+   # wait past an hour boundary, or just trust Persistent=true
+   systemctl --user start airsenal-gameweek-watch.timer
+   systemctl --user list-timers airsenal-gameweek-watch.timer
+   ```
+   Also make sure lingering is enabled so the timer keeps firing even when
+   you're not logged into a graphical session:
+   ```bash
+   loginctl enable-linger "$USER"
+   ```
+
+**Logs:** `$AIRSENAL_AUTOMATION_DIR/logs/watch.log`, and
+`journalctl --user -u airsenal-gameweek-watch.service`.
