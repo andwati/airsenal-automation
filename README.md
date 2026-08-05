@@ -22,12 +22,18 @@ modifies AIrsenal itself.
 2. FPL credentials/team ID are picked up from AIrsenal's own config
    (`~/.local/share/airsenal` or `$AIRSENAL_HOME`) — nothing FPL-related is
    stored in this repo.
-3. Install the systemd units from `systemd/` into
-   `~/.config/systemd/user/`, then:
+3. Symlink the systemd units into `~/.config/systemd/user/` with
+   [GNU Stow](https://www.gnu.org/software/stow/) (the `systemd/` package
+   mirrors `$HOME`, e.g. `systemd/.config/systemd/user/*.service`), then
+   enable the timer:
    ```
+   stow --dir=. --target="$HOME" --restow systemd
    systemctl --user daemon-reload
    systemctl --user enable --now airsenal-gameweek-watch.timer
    ```
+   Re-running `stow --restow systemd` after editing a unit file re-links it
+   and you just need a `daemon-reload` to pick up the change — no manual
+   copying.
 
 ## Testing
 
