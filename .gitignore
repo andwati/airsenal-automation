@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+notify_config.json
+state.json
+logs/

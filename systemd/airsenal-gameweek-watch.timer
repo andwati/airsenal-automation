@@ -1,0 +1,10 @@
+[Unit]
+Description=Run AIrsenal gameweek deadline watch hourly, catching up on boot
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+OnBootSec=2min
+
+[Install]
+WantedBy=timers.target

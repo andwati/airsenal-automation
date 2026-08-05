@@ -1,0 +1,9 @@
+[Unit]
+Description=AIrsenal gameweek deadline watch (notify + auto-apply)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/airsenal-automation
+ExecStart=/home/ian/dev/AIrsenal/.venv/bin/python /home/ian/airsenal-automation/gameweek_watch.py

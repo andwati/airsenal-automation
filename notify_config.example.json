@@ -1,0 +1,8 @@
+{
+  "ntfy_topic": "REPLACE-WITH-A-hard-to-guess-topic-name",
+  "email": {
+    "from_address": "andwatiian@gmail.com",
+    "to_address": "andwatiian@gmail.com",
+    "app_password": "REPLACE-WITH-A-GMAIL-APP-PASSWORD"
+  }
+}
