@@ -6,7 +6,8 @@ modifies AIrsenal itself.
 
 - ~24h before each FPL transfer deadline: runs the AIrsenal pipeline with
   `max_hit=0` (free transfers only) and sends a recommendation summary by
-  email + [ntfy.sh](https://ntfy.sh) push.
+  email, [ntfy.sh](https://ntfy.sh) push, and/or Telegram (any combination —
+  each channel is optional).
 - ~6h before deadline: re-runs the same pipeline and, since `max_hit=0`
   guarantees no point hits, automatically applies the transfers, starting
   lineup, and captain/vice-captain, then sends a confirmation.
@@ -31,7 +32,10 @@ export AIRSENAL_PYTHON="$AIRSENAL_REPO_DIR/.venv/bin/python"
    chmod 600 notify_config.json
    $EDITOR notify_config.json
    ```
-   Fill in:
+   Any of the three top-level keys (`ntfy_topic`, `email`, `telegram`) can be
+   omitted entirely to disable that channel — `notify()` only sends on
+   whichever ones are present.
+
    - `ntfy_topic` — pick a hard-to-guess string (e.g. `airsenal-<random>`).
      This is your private push channel on [ntfy.sh](https://ntfy.sh) — no
      signup required. Subscribe from your phone via the ntfy app, or watch
@@ -40,6 +44,19 @@ export AIRSENAL_PYTHON="$AIRSENAL_REPO_DIR/.venv/bin/python"
      [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
      (your regular Gmail password won't work over SMTP). Also set
      `email.from_address` / `email.to_address` to your own address(es).
+   - `telegram.bot_token` / `telegram.chat_id` — create a bot and get your
+     chat ID:
+     1. Message [@BotFather](https://t.me/BotFather) on Telegram, send
+        `/newbot`, and follow the prompts. It replies with a token like
+        `123456789:AAExampleTokenValueHere` — that's `telegram.bot_token`.
+     2. Send your new bot any message (e.g. "hi") so it has a chat to reply
+        into — bots can't message you first.
+     3. Fetch your chat ID:
+        ```bash
+        curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | python3 -m json.tool
+        ```
+        Look for `"chat":{"id": ...}` in the response — that number is
+        `telegram.chat_id`.
 
 2. **FPL credentials** — picked up automatically from AIrsenal's own config
    (`~/.local/share/airsenal`, or wherever `$AIRSENAL_HOME` points), exactly

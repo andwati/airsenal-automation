@@ -37,6 +37,8 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
+import requests
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 CONFIG_PATH = SCRIPT_DIR / "notify_config.json"
 STATE_PATH = SCRIPT_DIR / "state.json"
@@ -132,15 +134,42 @@ def send_push(config: dict, title: str, message: str) -> None:
     )
 
 
+def send_telegram(config: dict, title: str, message: str) -> None:
+    telegram_cfg = config["telegram"]
+    bot_token = telegram_cfg["bot_token"]
+    chat_id = telegram_cfg["chat_id"]
+    text = f"*{title}*\n\n{message}"
+    # Telegram messages cap at 4096 chars; truncate defensively.
+    if len(text) > 4096:
+        text = text[:4090] + "\n[...]"
+    resp = requests.post(
+        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+        data={
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "Markdown",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+
+
 def notify(config: dict, subject: str, body: str) -> None:
-    try:
-        send_email(config, subject, body)
-    except Exception:
-        log("Failed to send email notification:\n" + traceback.format_exc())
-    try:
-        send_push(config, subject, body)
-    except Exception:
-        log("Failed to send push notification:\n" + traceback.format_exc())
+    if "email" in config:
+        try:
+            send_email(config, subject, body)
+        except Exception:
+            log("Failed to send email notification:\n" + traceback.format_exc())
+    if "ntfy_topic" in config:
+        try:
+            send_push(config, subject, body)
+        except Exception:
+            log("Failed to send push notification:\n" + traceback.format_exc())
+    if "telegram" in config:
+        try:
+            send_telegram(config, subject, body)
+        except Exception:
+            log("Failed to send telegram notification:\n" + traceback.format_exc())
 
 
 def run_pipeline_and_get_summary(fpl_team_id: int) -> tuple[str, bool]:

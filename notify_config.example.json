@@ -1,8 +1,13 @@
 {
+  "_comment": "Any of ntfy_topic / email / telegram may be omitted to disable that channel.",
   "ntfy_topic": "REPLACE-WITH-A-hard-to-guess-topic-name",
   "email": {
     "from_address": "andwatiian@gmail.com",
     "to_address": "andwatiian@gmail.com",
     "app_password": "REPLACE-WITH-A-GMAIL-APP-PASSWORD"
+  },
+  "telegram": {
+    "bot_token": "REPLACE-WITH-YOUR-BOTFATHER-TOKEN",
+    "chat_id": "REPLACE-WITH-YOUR-CHAT-ID"
   }
 }
