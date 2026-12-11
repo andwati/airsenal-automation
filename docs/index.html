@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>airsenal-automation — hands-off FPL deadline management</title>
+<meta name="description" content="Standalone gameweek deadline watcher for AIrsenal: notifies you 24h before the FPL deadline and applies free transfers 6h before. One-line install.">
+<style>
+  :root { --bg:#fff; --fg:#1b1f24; --muted:#586069; --line:#e1e4e8; --accent:#0b6e4f; --code:#f4f6f8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161a; --fg:#e6e9ec; --muted:#9aa4ad; --line:#2a3138; --accent:#4cc99b; --code:#1b2127; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 20px; }
+  header { border-bottom:1px solid var(--line); }
+  nav { display:flex; gap:20px; flex-wrap:wrap; padding:14px 0; font-size:14px; }
+  nav a { color:var(--muted); text-decoration:none; }
+  nav a:hover, nav a:focus-visible { color:var(--accent); }
+  nav .brand { color:var(--fg); font-weight:700; margin-right:auto; }
+  h1 { font-size:2.2rem; line-height:1.2; margin:48px 0 12px; }
+  h2 { margin:48px 0 8px; padding-top:8px; font-size:1.5rem; border-top:1px solid var(--line); }
+  h3 { margin:28px 0 6px; font-size:1.1rem; }
+  p.lead { font-size:1.15rem; color:var(--muted); margin-top:0; }
+  a { color:var(--accent); }
+  code, pre { font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:var(--code); border-radius:6px; }
+  code { padding:2px 5px; }
+  pre { padding:14px 16px; overflow-x:auto; border:1px solid var(--line); position:relative; margin:12px 0; }
+  pre code { padding:0; background:none; }
+  button.copy { position:absolute; top:8px; right:8px; font:12px system-ui; padding:3px 9px; border:1px solid var(--line); border-radius:5px; background:var(--bg); color:var(--muted); cursor:pointer; }
+  button.copy:hover { color:var(--accent); border-color:var(--accent); }
+  table { border-collapse:collapse; width:100%; margin:12px 0; font-size:15px; }
+  th, td { border:1px solid var(--line); padding:8px 10px; vertical-align:top; text-align:left; }
+  th { background:var(--code); }
+  .note { border-left:4px solid var(--accent); background:var(--code); padding:10px 14px; border-radius:0 6px 6px 0; margin:16px 0; }
+  .warn { border-left-color:#d29922; }
+  ol li, ul li { margin:4px 0; }
+  footer { margin:56px 0 40px; padding-top:16px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav aria-label="Primary">
+  <a class="brand" href="#">airsenal-automation</a>
+  <a href="#install">Install</a><a href="#settings">Settings</a><a href="#doctor">Doctor</a><a href="#rollout">Rollout</a><a href="#faq">FAQ</a>
+  <a href="https://github.com/andwati/airsenal-automation">GitHub</a>
+</nav></div></header>
+
+<main class="wrap">
+<h1>Hands-off FPL deadline management</h1>
+<p class="lead">A standalone watcher for <a href="https://github.com/alan-turing-institute/AIrsenal">AIrsenal</a>. It tells you what it recommends 24 hours before the transfer deadline, then applies it for you 6 hours before. Free transfers only, never a points hit.</p>
+
+<ul>
+  <li><strong>~24h before the deadline:</strong> runs the AIrsenal pipeline with <code>max_hit=0</code> and sends the recommendation by ntfy, Gmail and/or Telegram (each channel optional).</li>
+  <li><strong>~6h before:</strong> re-runs it and, because <code>max_hit=0</code> guarantees no point hits, applies the transfers, starting XI and captain/vice-captain, then confirms.</li>
+  <li><strong>Hourly systemd user timer</strong> with <code>Persistent=true</code>, so a missed hour (machine off) is caught up on next boot.</li>
+  <li>Imports AIrsenal as a library; it never modifies AIrsenal.</li>
+</ul>
+
+<h2 id="install">Install</h2>
+<p>Needs Linux with a systemd user session, <code>git</code>, and Python 3.10+ with <code>venv</code>.</p>
+<pre><code>curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash</code></pre>
+<p>The installer never asks for or stores credentials. It runs read-only preflight checks, then clones to <code>~/airsenal-automation</code>, builds a virtualenv with AIrsenal, creates <code>notify_config.json</code> (mode 600, placeholders) and installs the systemd units with your real paths. If anything fails or you press Ctrl-C, everything that run created is removed and anything it replaced is restored. Re-running is safe.</p>
+<div class="note warn"><strong>The timer is not enabled automatically</strong>, because the 6h run changes your live FPL team. Work through the <a href="#rollout">rollout steps</a> first, then enable it (or pass <code>--enable</code>).</div>
+<pre><code>curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash -s -- --dir ~/apps/airsenal-automation --enable</code></pre>
+<p>Options: <code>--dir PATH</code> (env <code>AIRSENAL_AUTOMATION_DIR</code>), <code>--venv PATH</code> (env <code>AIRSENAL_VENV</code>), <code>--enable</code>. You can <a href="https://github.com/andwati/airsenal-automation/blob/main/install.sh">read the script</a> before piping it to a shell.</p>
+<p>Afterwards, set these once so the commands on this page are copy-pasteable:</p>
+<pre><code>export AIRSENAL_AUTOMATION_DIR="$HOME/airsenal-automation"
+export AIRSENAL_PYTHON="$AIRSENAL_AUTOMATION_DIR/.venv/bin/python"</code></pre>
+
+<h2 id="settings">Where to get each setting</h2>
+<h3>FPL credentials</h3>
+<p>Stored by AIrsenal as files in <code>~/.local/share/airsenal</code> (mode 600). An environment variable of the same name overrides the file. Use <code>airsenal_env</code> from the venv (<code>$AIRSENAL_AUTOMATION_DIR/.venv/bin/airsenal_env</code>).</p>
+<table>
+<tr><th>Setting</th><th>Where to get it</th><th>How to set it</th></tr>
+<tr><td><code>FPL_TEAM_ID</code></td><td>Log in at <a href="https://fantasy.premierleague.com">fantasy.premierleague.com</a>, open <em>Points</em> or <em>Pick Team</em>. The number in the URL is your team ID: <code>…/entry/1234567/event/10</code> → <code>1234567</code>.</td><td><code>airsenal_env set -k FPL_TEAM_ID -v 1234567</code></td></tr>
+<tr><td><code>FPL_LOGIN</code></td><td>The email you log in to the FPL site with.</td><td><code>airsenal_env set -k FPL_LOGIN -v you@example.com</code></td></tr>
+<tr><td><code>FPL_PASSWORD</code></td><td>Your FPL password (AIrsenal uses it to apply transfers). If you sign in with Google/Apple/Facebook, use “Forgot password” on the FPL login page to create a normal one first.</td><td><code>read -rs -p 'FPL password: ' p; echo</code><br><code>airsenal_env set -k FPL_PASSWORD -v "$p"; unset p</code></td></tr>
+</table>
+<h3>Notifications</h3>
+<p>Live in <code>notify_config.json</code> (mode 600). Keep at least one channel and delete the keys you don't use.</p>
+<table>
+<tr><th>Setting</th><th>Where to get it</th></tr>
+<tr><td><code>ntfy_topic</code></td><td>Make up a hard-to-guess string, e.g. <code>airsenal-x7k2q9m4</code>. Anyone who knows it can read your alerts, so treat it like a password. Install the <a href="https://ntfy.sh">ntfy</a> app (or open <code>https://ntfy.sh/&lt;topic&gt;</code>) and subscribe. No account needed.</td></tr>
+<tr><td><code>email.from_address</code> / <code>email.to_address</code></td><td>The Gmail address that sends the alerts, and where they're delivered (can be the same).</td></tr>
+<tr><td><code>email.app_password</code></td><td>Not your Gmail password. Enable 2-Step Verification, then create an app password at <a href="https://myaccount.google.com/apppasswords">myaccount.google.com/apppasswords</a> (16 characters).</td></tr>
+<tr><td><code>telegram.bot_token</code></td><td>In Telegram, message <a href="https://t.me/BotFather">@BotFather</a>, send <code>/newbot</code> and follow the prompts. It replies with a token like <code>123456789:AAExampleTokenValueHere</code>.</td></tr>
+<tr><td><code>telegram.chat_id</code></td><td>Send your new bot any message (bots can't message you first), then open <code>https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates</code> and read <code>"chat":{"id": …}</code>. That number is the chat ID.</td></tr>
+</table>
+
+<h2 id="doctor">Doctor</h2>
+<p>Run it until nothing says <code>FAIL</code>. It never prints secret values.</p>
+<pre><code>"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py"              # check everything
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py" --explain     # where to get each value
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py" --fix-perms   # chmod 600 secret files
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py" --offline     # skip network checks</code></pre>
+<p>It checks Python and AIrsenal, your FPL credentials (and confirms the team ID exists with one read-only call to the public FPL API), <code>notify_config.json</code> (valid JSON, no leftover placeholders, at least one channel), file permissions, and the systemd units, timer and lingering. Each failing check prints the command that fixes it.</p>
+
+<h2 id="rollout">Testing and rollout</h2>
+<p>Steps 1–4 are safe: read-only against your live team, no real changes. Step 5 onward touches your real team.</p>
+<ol>
+<li><strong>Dry run</strong> — builds and prints a preview; never applies or notifies:
+<pre><code>"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/gameweek_watch.py" --dry-run</code></pre></li>
+<li><strong>Find your next deadline</strong> to build realistic test times:
+<pre><code>"$AIRSENAL_PYTHON" -c "
+from airsenal.framework.data_fetcher import FPLDataFetcher
+print(FPLDataFetcher().get_transfer_deadlines()[:3])"</code></pre>
+Then <code>NOTIFY_TEST_TIME</code> = deadline − ~24h and <code>APPLY_TEST_TIME</code> = deadline − ~6h (e.g. <code>2026-08-20T18:00:00Z</code>).</li>
+<li><strong>Test the 24h notify path for real</strong> (sends a real alert on every configured channel):
+<pre><code>AIRSENAL_WATCH_FAKE_NOW="$NOTIFY_TEST_TIME" "$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/gameweek_watch.py"</code></pre></li>
+<li><strong>Preview the 6h apply path</strong> (still safe; <code>--dry-run</code> overrides any real action). Read the summary carefully — it is exactly what a real run would apply:
+<pre><code>AIRSENAL_WATCH_FAKE_NOW="$APPLY_TEST_TIME" "$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/gameweek_watch.py" --dry-run</code></pre></li>
+<li><strong>Run the 6h path for real once</strong>, deliberately, then check your team on the FPL site. This <em>will</em> change your live team:
+<pre><code>AIRSENAL_WATCH_FAKE_NOW="$APPLY_TEST_TIME" "$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/gameweek_watch.py"</code></pre></li>
+<li><strong>Enable the hourly timer:</strong>
+<pre><code>systemctl --user enable --now airsenal-gameweek-watch.timer
+systemctl --user list-timers airsenal-gameweek-watch.timer
+loginctl enable-linger "$USER"   # keep it running when you're logged out</code></pre></li>
+<li><strong>Trigger one run and watch it:</strong>
+<pre><code>systemctl --user start airsenal-gameweek-watch.service
+journalctl --user -u airsenal-gameweek-watch.service -f</code></pre></li>
+</ol>
+<p>Logs: <code>$AIRSENAL_AUTOMATION_DIR/logs/watch.log</code> and <code>journalctl --user -u airsenal-gameweek-watch.service</code>.</p>
+
+<h2 id="faq">FAQ</h2>
+<h3>Does it ever take a points hit?</h3>
+<p>No. The pipeline runs with <code>max_hit=0</code>, so only free transfers are suggested and applied.</p>
+<h3>Where are my secrets stored?</h3>
+<p>FPL credentials in AIrsenal's data directory, notification settings in <code>notify_config.json</code> inside the install directory. Both are mode 600 and gitignored. Nothing is sent anywhere except the FPL API and the notification channels you configured.</p>
+<h3>No systemd on my machine?</h3>
+<p>The installer skips the unit install. Run <code>gameweek_watch.py</code> hourly from cron instead.</p>
+<h3>How do I update or uninstall?</h3>
+<p>Update by re-running the install command. To uninstall: <code>systemctl --user disable --now airsenal-gameweek-watch.timer</code>, delete <code>~/.config/systemd/user/airsenal-gameweek-watch.*</code>, the install directory, and optionally <code>~/.local/share/airsenal</code>.</p>
+</main>
+
+<footer><div class="wrap">MIT licensed · <a href="https://github.com/andwati/airsenal-automation">andwati/airsenal-automation</a> · built on <a href="https://github.com/alan-turing-institute/AIrsenal">AIrsenal</a>. Not affiliated with the Premier League or Fantasy Premier League.</div></footer>
+
+<script>
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button'); b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.querySelector('code').innerText).then(function () {
+      b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

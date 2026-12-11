@@ -14,6 +14,8 @@ modifies AIrsenal itself.
 - Runs hourly via a systemd user timer (`Persistent=true`, `OnBootSec=2min`),
   so a missed hour (PC off) is caught up on next boot/login.
 
+Docs site: <https://andwati.github.io/airsenal-automation/> (source in `docs/`).
+
 ## Quick install
 
 Requires Linux with systemd (user session), `git`, and Python 3.10+ with `venv`.
