@@ -22,33 +22,22 @@ Requires Linux with systemd (user session), `git`, and Python 3.10+ with `venv`.
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash
 ```
 
-The installer works in this order, so a failed run never leaves a mess:
+The installer never asks for or stores credentials. It does a read-only
+preflight (git, Python 3.10+, venv support), then clones to
+`~/airsenal-automation`, creates a virtualenv with
+[AIrsenal](https://github.com/alan-turing-institute/AIrsenal), creates
+`notify_config.json` (mode `600`, placeholders) and installs the systemd user
+units with your real paths. If anything fails or you press Ctrl-C, everything
+that run created is removed and anything it replaced is restored. Re-running
+is safe: it keeps your config, updates the checkout and refreshes the venv.
 
-1. read-only preflight (git, Python 3.10+, venv support);
-2. prompts for your FPL team ID/login/password and any notification channels
-   (ntfy, Gmail, Telegram — press Enter to skip one);
-3. secrets go into a private temp dir and are installed mode `600`
-   (FPL credentials in `~/.local/share/airsenal`, notification config in the
-   checkout);
-4. only then the messy part: clone to `~/airsenal-automation`, create a
-   virtualenv with [AIrsenal](https://github.com/alan-turing-institute/AIrsenal),
-   and install the systemd user units with your real paths.
-
-If anything fails or you press Ctrl-C, everything that run created is removed
-and anything it replaced is restored. Re-running is safe: it keeps existing
-credentials/config, updates the checkout, and refreshes the venv. It does
-**not** enable the timer, because the 6h-before-deadline run changes your live
-FPL team — enable it yourself once you have worked through the rollout steps
-below, or pass `--enable`:
+It does **not** enable the timer, because the 6h-before-deadline run changes
+your live FPL team. Fill in your settings, run the doctor, work through the
+rollout steps below, then enable it (or pass `--enable`):
 
 ```bash
 curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash -s -- --dir ~/apps/airsenal-automation --enable
 ```
-
-For unattended installs, set `AIRSENAL_FPL_TEAM_ID`, `AIRSENAL_FPL_LOGIN`,
-`AIRSENAL_FPL_PASSWORD` and optionally `AIRSENAL_NTFY_TOPIC`,
-`AIRSENAL_EMAIL_FROM`/`_TO`/`_APP_PASSWORD`, `AIRSENAL_TELEGRAM_TOKEN`/`_CHAT_ID`
-in the environment; set values are used instead of prompting.
 
 Options: `--dir PATH` (env `AIRSENAL_AUTOMATION_DIR`), `--venv PATH`
 (env `AIRSENAL_VENV`), `--enable`. As always, you can read the script before
@@ -63,46 +52,43 @@ export AIRSENAL_AUTOMATION_DIR="$HOME/airsenal-automation"
 export AIRSENAL_PYTHON="$AIRSENAL_AUTOMATION_DIR/.venv/bin/python"
 ```
 
-1. **Notifications config**
-   The installer already created `notify_config.json` (mode 600) from the
-   example; just fill it in:
-   ```bash
-   $EDITOR "$AIRSENAL_AUTOMATION_DIR/notify_config.json"
-   ```
-   Any of the three top-level keys (`ntfy_topic`, `email`, `telegram`) can be
-   omitted entirely to disable that channel — `notify()` only sends on
-   whichever ones are present.
+Then fill in your settings (see [Where to get each setting](#where-to-get-each-setting))
+and run the doctor until nothing says `FAIL`:
 
-   - `ntfy_topic` — pick a hard-to-guess string (e.g. `airsenal-<random>`).
-     This is your private push channel on [ntfy.sh](https://ntfy.sh) — no
-     signup required. Subscribe from your phone via the ntfy app, or watch
-     it in a browser at `https://ntfy.sh/<your-topic>`.
-   - `email.app_password` — generate one at
-     [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords)
-     (your regular Gmail password won't work over SMTP). Also set
-     `email.from_address` / `email.to_address` to your own address(es).
-   - `telegram.bot_token` / `telegram.chat_id` — create a bot and get your
-     chat ID:
-     1. Message [@BotFather](https://t.me/BotFather) on Telegram, send
-        `/newbot`, and follow the prompts. It replies with a token like
-        `123456789:AAExampleTokenValueHere` — that's `telegram.bot_token`.
-     2. Send your new bot any message (e.g. "hi") so it has a chat to reply
-        into — bots can't message you first.
-     3. Fetch your chat ID:
-        ```bash
-        curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" | python3 -m json.tool
-        ```
-        Look for `"chat":{"id": ...}` in the response — that number is
-        `telegram.chat_id`.
+```bash
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py"             # check everything
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py" --explain   # where to get each value
+"$AIRSENAL_PYTHON" "$AIRSENAL_AUTOMATION_DIR/doctor.py" --fix-perms # chmod 600 secret files
+```
 
-2. **FPL credentials** — picked up automatically from AIrsenal's own config
-   (`~/.local/share/airsenal`, or wherever `$AIRSENAL_HOME` points), exactly
-   as set up via `airsenal_env set`. Nothing FPL-related is stored in this
-   repo.
+The doctor checks Python and AIrsenal, your FPL credentials (and confirms the
+team ID exists via one read-only call to the public FPL API; use `--offline`
+to skip), `notify_config.json` (valid JSON, no leftover placeholders, at least
+one channel), file permissions, and the systemd units/timer/lingering. It never
+prints secret values.
 
-3. **Systemd units** are installed by `install.sh` into
-   `~/.config/systemd/user/`, rendered from `systemd/*.in` with your paths.
-   After editing a template, re-run the installer to regenerate them.
+## Where to get each setting
+
+**FPL credentials** are stored by AIrsenal as files in `~/.local/share/airsenal`
+(mode `600`); an environment variable of the same name overrides the file. Set
+them with `airsenal_env` from the venv (`$AIRSENAL_AUTOMATION_DIR/.venv/bin/airsenal_env`).
+
+| Setting | Where to get it | How to set it |
+|---|---|---|
+| `FPL_TEAM_ID` | Log in at [fantasy.premierleague.com](https://fantasy.premierleague.com), open **Points** or **Pick Team**. The number in the URL is your team ID: `.../entry/1234567/event/10` → `1234567`. | `airsenal_env set -k FPL_TEAM_ID -v 1234567` |
+| `FPL_LOGIN` | The email you log in to the FPL site with. | `airsenal_env set -k FPL_LOGIN -v you@example.com` |
+| `FPL_PASSWORD` | Your FPL password (AIrsenal uses it to apply transfers). If you sign in with Google/Apple/Facebook, use "Forgot password" on the FPL login page to create a normal one first. | `read -rs -p 'FPL password: ' p; echo; airsenal_env set -k FPL_PASSWORD -v "$p"; unset p` |
+
+**Notifications** live in `notify_config.json` (mode `600`). Keep at least one
+channel and delete the keys you don't use.
+
+| Setting | Where to get it |
+|---|---|
+| `ntfy_topic` | Make up a hard-to-guess string, e.g. `airsenal-x7k2q9m4`. Anyone who knows it can read your alerts, so treat it like a password. Install the [ntfy](https://ntfy.sh) app (or open `https://ntfy.sh/<topic>`) and subscribe to it. No account needed. |
+| `email.from_address` / `email.to_address` | The Gmail address that sends the alerts, and where they are delivered (can be the same). |
+| `email.app_password` | Not your Gmail password. Enable 2-Step Verification, then create an app password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) (16 characters). |
+| `telegram.bot_token` | In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and follow the prompts. It replies with a token like `123456789:AAExampleTokenValueHere`. |
+| `telegram.chat_id` | Send your new bot any message (bots can't message you first), then run `curl -s "https://api.telegram.org/bot<TOKEN>/getUpdates" \| python3 -m json.tool` and read `"chat":{"id": ...}`. |
 
 ## Testing and rollout
 
