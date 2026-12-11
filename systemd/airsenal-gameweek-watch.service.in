@@ -5,5 +5,5 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=%h/airsenal-automation
-ExecStart=/home/ian/dev/AIrsenal/.venv/bin/python /home/ian/airsenal-automation/gameweek_watch.py
+WorkingDirectory=@INSTALL_DIR@
+ExecStart=@PYTHON@ @INSTALL_DIR@/gameweek_watch.py

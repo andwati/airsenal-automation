@@ -2,8 +2,8 @@
   "_comment": "Any of ntfy_topic / email / telegram may be omitted to disable that channel.",
   "ntfy_topic": "REPLACE-WITH-A-hard-to-guess-topic-name",
   "email": {
-    "from_address": "andwatiian@gmail.com",
-    "to_address": "andwatiian@gmail.com",
+    "from_address": "you@example.com",
+    "to_address": "you@example.com",
     "app_password": "REPLACE-WITH-A-GMAIL-APP-PASSWORD"
   },
   "telegram": {

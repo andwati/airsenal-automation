@@ -14,23 +14,45 @@ modifies AIrsenal itself.
 - Runs hourly via a systemd user timer (`Persistent=true`, `OnBootSec=2min`),
   so a missed hour (PC off) is caught up on next boot/login.
 
-## Setup
+## Quick install
 
-Set a couple of variables once so the rest of the commands below are
-copy-pasteable regardless of where you've cloned things:
+Requires Linux with systemd (user session), `git`, and Python 3.10+ with `venv`.
 
 ```bash
-export AIRSENAL_AUTOMATION_DIR="$HOME/airsenal-automation"   # this repo
-export AIRSENAL_REPO_DIR="$HOME/dev/AIrsenal"                # wherever you cloned AIrsenal
-export AIRSENAL_PYTHON="$AIRSENAL_REPO_DIR/.venv/bin/python"
+curl -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash
+```
+
+This clones the repo to `~/airsenal-automation`, creates a virtualenv with
+[AIrsenal](https://github.com/alan-turing-institute/AIrsenal) installed,
+copies `notify_config.example.json` to `notify_config.json`, and installs the
+systemd user units with the correct paths for your machine. It is safe to
+re-run (it updates the checkout and keeps your config). It does **not** enable
+the timer, because the 6h-before-deadline run changes your live FPL team —
+enable it yourself once you have worked through the rollout steps below, or
+pass `--enable`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash -s -- --dir ~/apps/airsenal-automation --enable
+```
+
+Options: `--dir PATH` (env `AIRSENAL_AUTOMATION_DIR`), `--venv PATH`
+(env `AIRSENAL_VENV`), `--enable`. As always, you can read the script before
+piping it to a shell: <https://github.com/andwati/airsenal-automation/blob/main/install.sh>.
+
+## Setup
+
+After installing, set these once so the commands below are copy-pasteable:
+
+```bash
+export AIRSENAL_AUTOMATION_DIR="$HOME/airsenal-automation"
+export AIRSENAL_PYTHON="$AIRSENAL_AUTOMATION_DIR/.venv/bin/python"
 ```
 
 1. **Notifications config**
+   The installer already created `notify_config.json` (mode 600) from the
+   example; just fill it in:
    ```bash
-   cd "$AIRSENAL_AUTOMATION_DIR"
-   cp notify_config.example.json notify_config.json
-   chmod 600 notify_config.json
-   $EDITOR notify_config.json
+   $EDITOR "$AIRSENAL_AUTOMATION_DIR/notify_config.json"
    ```
    Any of the three top-level keys (`ntfy_topic`, `email`, `telegram`) can be
    omitted entirely to disable that channel — `notify()` only sends on
@@ -63,20 +85,9 @@ export AIRSENAL_PYTHON="$AIRSENAL_REPO_DIR/.venv/bin/python"
    as set up via `airsenal_env set`. Nothing FPL-related is stored in this
    repo.
 
-3. **Link the systemd units** into `~/.config/systemd/user/` with
-   [GNU Stow](https://www.gnu.org/software/stow/) (the `systemd/` package
-   mirrors `$HOME`, e.g. `systemd/.config/systemd/user/*.service`):
-   ```bash
-   cd "$AIRSENAL_AUTOMATION_DIR"
-   stow --dir=. --target="$HOME" --restow systemd
-   systemctl --user daemon-reload
-   ```
-   If your `AIRSENAL_PYTHON` path differs from the default in
-   `systemd/.config/systemd/user/airsenal-gameweek-watch.service`, edit the
-   `ExecStart=` line to match before enabling the timer.
-   Whenever you edit a unit file afterwards, re-run `stow --restow systemd`
-   followed by `systemctl --user daemon-reload` to pick up the change — no
-   manual copying needed.
+3. **Systemd units** are installed by `install.sh` into
+   `~/.config/systemd/user/`, rendered from `systemd/*.in` with your paths.
+   After editing a template, re-run the installer to regenerate them.
 
 ## Testing and rollout
 
@@ -159,3 +170,7 @@ your own pace.
 
 **Logs:** `$AIRSENAL_AUTOMATION_DIR/logs/watch.log`, and
 `journalctl --user -u airsenal-gameweek-watch.service`.
+
+## License
+
+[MIT](LICENSE)

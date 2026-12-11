@@ -3,3 +3,4 @@ __pycache__/
 notify_config.json
 state.json
 logs/
+.venv/
