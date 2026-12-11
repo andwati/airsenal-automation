@@ -19,21 +19,36 @@ modifies AIrsenal itself.
 Requires Linux with systemd (user session), `git`, and Python 3.10+ with `venv`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash
 ```
 
-This clones the repo to `~/airsenal-automation`, creates a virtualenv with
-[AIrsenal](https://github.com/alan-turing-institute/AIrsenal) installed,
-copies `notify_config.example.json` to `notify_config.json`, and installs the
-systemd user units with the correct paths for your machine. It is safe to
-re-run (it updates the checkout and keeps your config). It does **not** enable
-the timer, because the 6h-before-deadline run changes your live FPL team —
-enable it yourself once you have worked through the rollout steps below, or
-pass `--enable`:
+The installer works in this order, so a failed run never leaves a mess:
+
+1. read-only preflight (git, Python 3.10+, venv support);
+2. prompts for your FPL team ID/login/password and any notification channels
+   (ntfy, Gmail, Telegram — press Enter to skip one);
+3. secrets go into a private temp dir and are installed mode `600`
+   (FPL credentials in `~/.local/share/airsenal`, notification config in the
+   checkout);
+4. only then the messy part: clone to `~/airsenal-automation`, create a
+   virtualenv with [AIrsenal](https://github.com/alan-turing-institute/AIrsenal),
+   and install the systemd user units with your real paths.
+
+If anything fails or you press Ctrl-C, everything that run created is removed
+and anything it replaced is restored. Re-running is safe: it keeps existing
+credentials/config, updates the checkout, and refreshes the venv. It does
+**not** enable the timer, because the 6h-before-deadline run changes your live
+FPL team — enable it yourself once you have worked through the rollout steps
+below, or pass `--enable`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash -s -- --dir ~/apps/airsenal-automation --enable
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/andwati/airsenal-automation/main/install.sh | bash -s -- --dir ~/apps/airsenal-automation --enable
 ```
+
+For unattended installs, set `AIRSENAL_FPL_TEAM_ID`, `AIRSENAL_FPL_LOGIN`,
+`AIRSENAL_FPL_PASSWORD` and optionally `AIRSENAL_NTFY_TOPIC`,
+`AIRSENAL_EMAIL_FROM`/`_TO`/`_APP_PASSWORD`, `AIRSENAL_TELEGRAM_TOKEN`/`_CHAT_ID`
+in the environment; set values are used instead of prompting.
 
 Options: `--dir PATH` (env `AIRSENAL_AUTOMATION_DIR`), `--venv PATH`
 (env `AIRSENAL_VENV`), `--enable`. As always, you can read the script before
